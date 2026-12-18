@@ -15,11 +15,13 @@ from kdenlive_mcp.core.transitions import model as tm
 from kdenlive_mcp.errors import InvalidOperationError, TransitionUnavailableError
 from kdenlive_mcp.kdenlive.transitions.catalog import (
     TransitionCatalog,
+    _discover_transitions_dir,
     get_default_transition_catalog,
     validate_transition_available,
 )
 
-REAL_TRANSITIONS_DIRS = glob.glob("/var/lib/snapd/snap/kdenlive/*/usr/share/kdenlive/transitions")
+_discovered_transitions_dir = _discover_transitions_dir()
+REAL_TRANSITIONS_DIRS = [str(_discovered_transitions_dir)] if _discovered_transitions_dir else []
 
 pytestmark = pytest.mark.skipif(
     not REAL_TRANSITIONS_DIRS,

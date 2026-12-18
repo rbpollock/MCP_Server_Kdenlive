@@ -14,7 +14,7 @@ from typing import Any
 
 from kdenlive_mcp.core.timeline.model import (
     Clip, Easing, EffectInstance, Keyframe, KeyframeTrack, Marker, Project,
-    ProjectSettings, Sequence, Track, TransitionInstance, new_id,
+    ProjectSettings, Sequence, Track, TransitionInstance, Subtitle, new_id,
 )
 
 
@@ -140,11 +140,30 @@ def _marker_from_dict(d: dict) -> Marker:
                   color=d.get("color", "#00ff00"), category=d.get("category", "default"))
 
 
+def _subtitle_to_dict(s: Subtitle) -> dict:
+    return {
+        "id": s.id,
+        "start_frame": s.start_frame,
+        "end_frame": s.end_frame,
+        "text": s.text,
+    }
+
+
+def _subtitle_from_dict(d: dict) -> Subtitle:
+    return Subtitle(
+        id=d.get("id") or new_id("subtitle"),
+        start_frame=d["start_frame"],
+        end_frame=d["end_frame"],
+        text=d.get("text", ""),
+    )
+
+
 def _sequence_to_dict(s: Sequence) -> dict:
     return {
         "id": s.id, "name": s.name, "tracks": [_track_to_dict(t) for t in s.tracks],
         "transitions": [_transition_to_dict(t) for t in s.transitions],
         "markers": [_marker_to_dict(m) for m in s.markers],
+        "subtitles": [_subtitle_to_dict(subtitle) for subtitle in s.subtitles],
     }
 
 
@@ -153,6 +172,7 @@ def _sequence_from_dict(d: dict) -> Sequence:
         id=d["id"], name=d.get("name", "Sequence 1"), tracks=[_track_from_dict(t) for t in d.get("tracks", [])],
         transitions=[_transition_from_dict(t) for t in d.get("transitions", [])],
         markers=[_marker_from_dict(m) for m in d.get("markers", [])],
+        subtitles=[_subtitle_from_dict(subtitle) for subtitle in d.get("subtitles", [])],
     )
 
 

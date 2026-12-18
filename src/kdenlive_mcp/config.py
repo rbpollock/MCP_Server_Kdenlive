@@ -13,6 +13,36 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+_IS_WINDOWS = os.name == "nt"
+
+
+def _windows_install_bin_dirs() -> list[Path]:
+    """Return likely bin directories for the official Windows Kdenlive package."""
+    candidates: list[Path] = []
+    override = os.environ.get("KDENLIVE_MCP_KDENLIVE")
+    if override:
+        candidates.append(Path(override).expanduser().parent)
+    for env_name in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(env_name)
+        if root:
+            candidates.append(Path(root) / "kdenlive" / "bin")
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        candidates.append(Path(local_app_data) / "Programs" / "kdenlive" / "bin")
+    return candidates
+
+
+def _find_windows_binary(name: str) -> str | None:
+    if not _IS_WINDOWS:
+        return None
+    filename = name if name.lower().endswith(".exe") else f"{name}.exe"
+    for bin_dir in _windows_install_bin_dirs():
+        candidate = bin_dir / filename
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
 
 def _env_path(name: str, default: str) -> Path:
     return Path(os.environ.get(name, default)).expanduser()
@@ -22,7 +52,7 @@ def _find_binary(name: str, env_var: str) -> str | None:
     override = os.environ.get(env_var)
     if override:
         return override
-    return shutil.which(name)
+    return shutil.which(name) or _find_windows_binary(name)
 
 
 def _find_melt() -> tuple[str | None, dict[str, str], bool]:
@@ -44,7 +74,7 @@ def _find_melt() -> tuple[str | None, dict[str, str], bool]:
     override = os.environ.get("KDENLIVE_MCP_MELT")
     if override:
         return override, {}, False
-    found = shutil.which("melt") or shutil.which("melt-7")
+    found = shutil.which("melt") or shutil.which("melt-7") or _find_windows_binary("melt")
     if found:
         return found, {}, False
     candidates = sorted(glob.glob("/var/lib/snapd/snap/kdenlive/*/usr/bin/melt-7"), reverse=True)
@@ -54,12 +84,25 @@ def _find_melt() -> tuple[str | None, dict[str, str], bool]:
 
 
 def _discover_kdenlive_effects_dir() -> Path | None:
-    candidates = sorted(glob.glob("/var/lib/snapd/snap/kdenlive/*/usr/share/kdenlive/effects"), reverse=True)
-    candidates += ["/usr/share/kdenlive/effects", "/usr/local/share/kdenlive/effects"]
-    for c in candidates:
-        p = Path(c)
-        if p.is_dir():
-            return p
+    candidates: list[Path] = []
+    binary = os.environ.get("KDENLIVE_MCP_KDENLIVE") or _find_binary("kdenlive", "KDENLIVE_MCP_KDENLIVE")
+    if binary:
+        try:
+            bin_path = Path(binary).expanduser().resolve()
+            candidates.extend([
+                bin_path.parent / "data" / "kdenlive" / "effects",
+                bin_path.parent.parent / "share" / "kdenlive" / "effects",
+            ])
+        except OSError:
+            pass
+    candidates.extend(sorted(
+        (Path(p) for p in glob.glob("/var/lib/snapd/snap/kdenlive/*/usr/share/kdenlive/effects")),
+        reverse=True,
+    ))
+    candidates += [Path("/usr/share/kdenlive/effects"), Path("/usr/local/share/kdenlive/effects")]
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
     return None
 
 

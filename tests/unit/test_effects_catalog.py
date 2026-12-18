@@ -18,11 +18,13 @@ from kdenlive_mcp.core.effects.presets import build_effect_stack, list_presets
 from kdenlive_mcp.errors import EffectUnavailableError, InvalidOperationError
 from kdenlive_mcp.kdenlive.effects.catalog import (
     EffectCatalog,
+    _discover_effects_dir,
     get_default_catalog,
     validate_effect_available,
 )
 
-REAL_EFFECTS_DIRS = glob.glob("/var/lib/snapd/snap/kdenlive/*/usr/share/kdenlive/effects")
+_discovered_effects_dir = _discover_effects_dir()
+REAL_EFFECTS_DIRS = [str(_discovered_effects_dir)] if _discovered_effects_dir else []
 
 pytestmark = pytest.mark.skipif(
     not REAL_EFFECTS_DIRS,

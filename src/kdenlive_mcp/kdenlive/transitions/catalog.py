@@ -186,6 +186,7 @@ def _discover_transitions_dir() -> Path | None:
         candidates.append(Path("/var/lib/snapd/snap/kdenlive/current/usr/share/kdenlive/transitions"))
         try:
             resolved = bin_path.resolve()
+            candidates.append(resolved.parent / "data" / "kdenlive" / "transitions")
             candidates.append(resolved.parent.parent / "share" / "kdenlive" / "transitions")
         except OSError:
             pass

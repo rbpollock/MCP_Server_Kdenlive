@@ -205,6 +205,7 @@ def _discover_effects_dir() -> Path | None:
         candidates.append(Path("/var/lib/snapd/snap/kdenlive/current/usr/share/kdenlive/effects"))
         try:
             resolved = bin_path.resolve()
+            candidates.append(resolved.parent / "data" / "kdenlive" / "effects")
             candidates.append(resolved.parent.parent / "share" / "kdenlive" / "effects")
         except OSError:
             pass

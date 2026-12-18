@@ -8,9 +8,7 @@ does not by itself prove a playable file was produced).
 
 from __future__ import annotations
 
-import os
 import re
-import signal
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -22,7 +20,7 @@ from kdenlive_mcp.core.timeline.model import Project, new_id
 from kdenlive_mcp.core.timeline.timecode import seconds_to_frames
 from kdenlive_mcp.errors import InvalidOperationError
 from kdenlive_mcp.kdenlive.adapter.xml_writer import KdenliveXmlWriter
-from kdenlive_mcp.media.ffmpeg.runner import spawn_background
+from kdenlive_mcp.media.ffmpeg.runner import spawn_background, terminate_background
 from kdenlive_mcp.media.ffprobe.probe import probe_media
 
 _PROGRESS_RE = re.compile(r"Current Frame:\s*(\d+),\s*percentage:\s*(\d+)")
@@ -197,10 +195,7 @@ class RenderManager:
             raise InvalidOperationError(f"Render job '{job_id}' is not running (status: {job.status})")
 
         job.status = "cancelled"
-        try:
-            os.killpg(os.getpgid(handle.process.pid), signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            handle.process.terminate()
+        terminate_background(handle.process)
         handle.process.wait(timeout=10)
         job.completed_at = time.time()
         handle.scratch_project_path.unlink(missing_ok=True)

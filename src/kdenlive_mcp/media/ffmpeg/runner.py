@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import shlex
+import signal
 import subprocess
 from dataclasses import dataclass
 
@@ -18,6 +19,7 @@ from kdenlive_mcp.config import get_config
 from kdenlive_mcp.errors import ExternalToolError
 
 logger = logging.getLogger("kdenlive_mcp.external")
+_IS_WINDOWS = os.name == "nt"
 
 _BIN_ATTR = {
     "ffmpeg": "ffmpeg_bin",
@@ -85,8 +87,27 @@ def spawn_background(tool: str, args: list[str], *, stdout_path) -> subprocess.P
     cmd, env = build_command(tool, args)
     logger.info("spawn: %s", " ".join(cmd))
     with open(stdout_path, "w") as log_file:
-        return subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, env=env,
-                                 start_new_session=True)
+        return subprocess.Popen(
+            cmd,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            env=env,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if _IS_WINDOWS else 0,
+            start_new_session=not _IS_WINDOWS,
+        )
+
+
+def terminate_background(process: subprocess.Popen) -> None:
+    """Terminate a spawned renderer using the host's process-group semantics."""
+    if _IS_WINDOWS:
+        # Windows melt is launched directly (there is no snap wrapper), so
+        # terminating its process is sufficient and avoids Unix-only killpg().
+        process.terminate()
+        return
+    try:
+        os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        process.terminate()
 
 
 def run(tool: str, args: list[str], *, timeout: float = 300.0, check: bool = True) -> RunResult:

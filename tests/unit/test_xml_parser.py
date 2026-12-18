@@ -71,7 +71,7 @@ def test_relative_resource_resolves_against_mlt_root():
 
     assets = media_index.list()
     assert len(assets) == 1
-    assert assets[0].path == "/home/someuser/footage/clip.mp4"
+    assert assets[0].path == str(Path("/home/someuser") / "footage" / "clip.mp4")
 
 
 def test_open_project_does_not_require_kdenlive_extension(tmp_path):

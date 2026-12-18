@@ -21,6 +21,8 @@ htmlcov/
 workspace/
 cache/
 snapshots/
+!src/kdenlive_mcp/storage/snapshots/
+!src/kdenlive_mcp/storage/snapshots/*.py
 
 # Local scratch/test output some tools drop at repo root
 *.kdenlive
