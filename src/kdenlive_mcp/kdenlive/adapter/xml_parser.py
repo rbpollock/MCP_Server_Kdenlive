@@ -93,6 +93,7 @@ class KdenliveXmlParser:
             sequence = self._parse_sequence(seq_el, settings, media_index)
             project.sequences.append(sequence)
 
+        project.generated_bin_clips = self._parse_bin_only_generated_clips(settings)
         if project.sequences:
             project.active_sequence_id = project.sequences[0].id
         return project, media_index
@@ -198,6 +199,58 @@ class KdenliveXmlParser:
         if el is None:
             return None
         return el.get("_kdenlive_mcp_asset_id")
+
+    def _parse_bin_only_generated_clips(self, settings: ProjectSettings) -> list[Clip]:
+        """Preserve generated bin assets without manufacturing timeline clips."""
+        main_bin = self.root.find("playlist[@id='main_bin']")
+        if main_bin is None:
+            return []
+
+        timeline_refs = {
+            entry.get("producer")
+            for playlist in self.root.findall("playlist")
+            if playlist.get("id") != "main_bin"
+            for entry in playlist.findall("entry")
+        }
+        clips: list[Clip] = []
+        seen_refs: set[str] = set()
+        for entry in main_bin.findall("entry"):
+            producer_ref = entry.get("producer")
+            if not producer_ref or producer_ref in timeline_refs or producer_ref in seen_refs:
+                continue
+            seen_refs.add(producer_ref)
+            producer_el = self._elements_by_id.get(producer_ref)
+            if producer_el is None or producer_el.tag != "producer":
+                continue
+            producer_props = _props(producer_el)
+            if (
+                producer_props.get("mlt_service") != "color"
+                or producer_props.get("kdenlive:playlistid") == "black_track"
+            ):
+                continue
+
+            text_filter = next(
+                (
+                    flt for flt in producer_el.findall("filter")
+                    if _props(flt).get("mlt_service") == "dynamictext"
+                ),
+                None,
+            )
+            clip_type = "text" if text_filter is not None else "color"
+            duration = _parse_length_frames(producer_props.get("kdenlive:duration"), settings.fps)
+            if duration <= 0:
+                duration = _parse_length_frames(producer_props.get("length"), settings.fps)
+            clip = Clip(
+                id=new_id("clip"), track_id="", clip_type=clip_type,
+                position=0, in_point=0, out_point=max(1, duration),
+                name=producer_props.get("kdenlive:clipname", ""),
+            )
+            if clip_type == "color":
+                clip.color = "#" + producer_props.get("resource", "000000ff").replace("0x", "")
+            elif text_filter is not None:
+                clip.text_content = _props(text_filter).get("argument", "")
+            clips.append(clip)
+        return clips
 
     # -------------------------------------------------------- sequences --
 
@@ -350,6 +403,7 @@ class KdenliveXmlParser:
             id=new_id("clip"), track_id=track_id, clip_type=clip_type,
             position=position, in_point=in_point, out_point=out_point,
             asset_id=asset_id, speed=speed,
+            name=producer_props.get("kdenlive:clipname", ""),
         )
         if clip_type == "color":
             clip.color = "#" + producer_props.get("resource", "000000ff").replace("0x", "")

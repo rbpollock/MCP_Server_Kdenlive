@@ -195,6 +195,7 @@ def project_to_dict(p: Project) -> dict:
         "id": p.id, "name": p.name, "path": p.path, "settings": _settings_to_dict(p.settings),
         "sequences": [_sequence_to_dict(s) for s in p.sequences], "active_sequence_id": p.active_sequence_id,
         "metadata": p.metadata, "dirty": p.dirty,
+        "generated_bin_clips": [_clip_to_dict(c) for c in p.generated_bin_clips],
     }
 
 
@@ -204,4 +205,5 @@ def project_from_dict(d: dict) -> Project:
         sequences=[_sequence_from_dict(s) for s in d.get("sequences", [])],
         active_sequence_id=d.get("active_sequence_id"), metadata=d.get("metadata", {}),
         dirty=d.get("dirty", False),
+        generated_bin_clips=[_clip_from_dict(c) for c in d.get("generated_bin_clips", [])],
     )

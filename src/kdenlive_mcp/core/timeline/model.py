@@ -272,6 +272,9 @@ class Project:
     active_sequence_id: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     dirty: bool = False
+    # Generated color/text clips that exist only in the project bin. Their
+    # track_id is empty; timeline placements remain exclusively in tracks.
+    generated_bin_clips: list[Clip] = field(default_factory=list)
 
     def active_sequence(self) -> Sequence | None:
         for seq in self.sequences:

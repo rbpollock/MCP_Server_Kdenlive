@@ -84,7 +84,8 @@ def _color_to_mlt(color: str | None) -> str:
 
 class _IdAllocator:
     def __init__(self):
-        self._counters: dict[str, int] = {}
+        # producer0 is reserved for the background/black track written by _build.
+        self._counters: dict[str, int] = {"producer": 1}
         self._next_bin_id = 2
 
     def next(self, prefix: str) -> str:
@@ -134,6 +135,7 @@ class KdenliveXmlWriter:
         self._asset_control_uuid: dict[str, str] = {}
         self._clip_placement_id: dict[str, str] = {}  # clip.id -> its own dedicated timeline producer/chain
         self._color_producer_id: dict[str, str] = {}
+        self._generated_bin_producers: list[str] = []
         self._folder_ids: dict[str, int] = {}  # folder name -> sequential kdenlive:folder.-1.<id>
         self._target_path: Path | None = None
 
@@ -164,6 +166,7 @@ class KdenliveXmlWriter:
     # ----------------------------------------------------------- builder -
 
     def _build(self) -> ET.Element:
+        self._generated_bin_producers = []
         project = self.project
         settings = project.settings
 
@@ -213,6 +216,10 @@ class KdenliveXmlWriter:
             entry = _sub(main_bin, "entry", producer=chain_id,
                          **{"in": "00:00:00.000"}, out=frames_to_timecode(dur_frames - 1, settings.fps))
 
+        for producer_id in self._generated_bin_producers:
+            _sub(main_bin, "entry", producer=producer_id,
+                 **{"in": "00:00:00.000"}, out=frames_to_timecode(14999, settings.fps))
+
         track_tractor_id: dict[str, str] = {}
 
         for track in [*sequence.audio_tracks(), *sequence.video_tracks()]:
@@ -251,6 +258,12 @@ class KdenliveXmlWriter:
                        **{"in": "00:00:00.000"}, out=frames_to_timecode(max(1, sequence.duration()), settings.fps))
         seq_uuid = master.get("id")
         _prop(master, "kdenlive:uuid", seq_uuid)
+        _prop(master, "kdenlive:id", str(self.ids.next_bin_id()))
+        _prop(master, "kdenlive:control_uuid", seq_uuid)
+        _prop(master, "kdenlive:producer_type", "17")  # ClipType::Timeline
+        _prop(master, "kdenlive:folderid", "-1")
+        _sub(main_bin, "entry", producer=seq_uuid,
+             **{"in": "00:00:00.000"}, out=frames_to_timecode(max(1, sequence.duration()), settings.fps))
         _prop(master, "kdenlive:clipname", sequence.name)
         _prop(master, "kdenlive:sequenceproperties.hasAudio", "1" if sequence.audio_tracks() else "0")
         _prop(master, "kdenlive:sequenceproperties.hasVideo", "1" if sequence.video_tracks() else "0")
@@ -267,6 +280,7 @@ class KdenliveXmlWriter:
             _prop(t, "b_track", str(pos))
             _prop(t, "mlt_service", "mix")
             _prop(t, "kdenlive_id", "mix")
+            _prop(t, "internal_added", "237")
             _prop(t, "always_active", "1")
             _prop(t, "accepts_blanks", "1")
             _prop(t, "sum", "1")
@@ -281,6 +295,7 @@ class KdenliveXmlWriter:
             _prop(t, "rotate_center", "0")
             _prop(t, "mlt_service", "qtblend")
             _prop(t, "kdenlive_id", "qtblend")
+            _prop(t, "internal_added", "237")
             _prop(t, "always_active", "1")
 
         self._write_creative_transitions(master, sequence, track_position, settings)
@@ -546,8 +561,10 @@ class KdenliveXmlWriter:
         sequence = self.project.active_sequence()
         if not sequence:
             return
-        for track in sequence.tracks:
-            for clip in track.clips:
+        clip_groups = [track.clips for track in sequence.tracks]
+        clip_groups.append(self.project.generated_bin_clips)
+        for clips in clip_groups:
+            for clip in clips:
                 if clip.clip_type == "color":
                     # A dedicated producer per clip, not shared by color
                     # value -- same "one instance per placement" rule as
@@ -562,6 +579,8 @@ class KdenliveXmlWriter:
                     _prop(el, "eof", "pause")
                     _prop(el, "resource", _color_to_mlt(clip.color))
                     _prop(el, "mlt_service", "color")
+                    self._write_generated_producer_metadata(el, clip)
+                    self._generated_bin_producers.append(pid)
                     self._color_producer_id[f"__color__{clip.id}"] = pid
                 elif clip.clip_type == "text":
                     pid = self.ids.next("producer")
@@ -583,7 +602,21 @@ class KdenliveXmlWriter:
                     _prop(flt, "halign", "center")
                     _prop(flt, "valign", "middle")
                     _prop(flt, "mlt_service", "dynamictext")
+                    self._write_generated_producer_metadata(el, clip)
+                    self._generated_bin_producers.append(pid)
                     self._color_producer_id[f"__text__{clip.id}"] = pid
+
+    def _write_generated_producer_metadata(self, el: ET.Element, clip: Clip) -> None:
+        """Give generated clips resolvable identities in Kdenlive's project bin."""
+        settings = self.project.settings
+        default_name = clip.text_content or ("Text Clip" if clip.clip_type == "text" else "Color Clip")
+        _prop(el, "kdenlive:clipname", clip.name or default_name)
+        _prop(el, "kdenlive:duration", frames_to_timecode(clip.timeline_length, settings.fps))
+        _prop(el, "xml", "was here")
+        _prop(el, "seekable", "1")
+        _prop(el, "kdenlive:folderid", "-1")
+        _prop(el, "kdenlive:id", str(self.ids.next_bin_id()))
+        _prop(el, "kdenlive:control_uuid", "{%s}" % uuid.uuid4())
 
     def _producer_ref(self, clip: Clip) -> str:
         if clip.clip_type == "color":
